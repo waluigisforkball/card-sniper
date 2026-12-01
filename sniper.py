@@ -355,6 +355,22 @@ def send_digest(deals, dry):
     return included
 
 
+def send_heartbeat(text, dry):
+    """Quiet 'it ran, nothing to report' notification, so silence means something broke."""
+    if dry or not os.environ.get("NTFY_TOPIC"):
+        print(f"\n[HEARTBEAT] {text}")
+        return
+    try:
+        r = requests.post(f"https://ntfy.sh/{os.environ['NTFY_TOPIC'].strip()}", timeout=30,
+                          data=text.encode("utf-8"),
+                          headers={"Title": "Card sniper: no deals today",
+                                   "Priority": "low", "Tags": "zzz"})
+        if r.status_code != 200:
+            print(f"ntfy heartbeat failed ({r.status_code}): {r.text[:150]}")
+    except requests.RequestException as e:
+        print(f"ntfy heartbeat failed: {e}")
+
+
 # ---------------- Main ----------------
 def run(dry):
     want = build_want_list(CSV_PATH)
@@ -416,6 +432,15 @@ def run(dry):
     for d in sent:
         seen[d["iid"]] = now.isoformat()
     alerts = len(sent)
+    if not keep:
+        missing = sum(1 for v in want.values() for c in v if not c["owned"])
+        bar = int(DISCOUNT_THRESHOLD * 100)
+        if deals:
+            what = f"{len(deals)} cleared the {bar}% bar but all looked like reprints"
+        else:
+            what = f"none cleared the {bar}% bar"
+        send_heartbeat(f"Ran fine. Scanned {len(items)} listings, {matched} matched your "
+                       f"{missing} missing cards, {what}.", dry)
     if len(deals) > checks:
         print(f"{len(deals) - checks} more deals not inspected this run")
     # prune state older than 30 days

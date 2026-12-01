@@ -1,7 +1,7 @@
 name: card-sniper
 on:
   schedule:
-    - cron: "0 14 * * *"     # once a day at 14:00 UTC = 9am Eastern (8am in summer)
+    - cron: "17 14 * * *"    # daily 14:17 UTC = 9:17am Eastern (10:17am in summer); off the :00 mark, which GitHub delays most
   workflow_dispatch: {}       # lets you run it manually from the Actions tab
 
 permissions:
