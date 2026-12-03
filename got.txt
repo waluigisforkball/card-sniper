@@ -12,3 +12,4 @@ gym heroes 125/132
 fossil 25/62
 fossil 7/62
 Team Rocket 65/82
+gym challenge 41/132
