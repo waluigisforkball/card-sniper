@@ -22,8 +22,8 @@ import requests
 DISCOUNT_THRESHOLD = 0.40      # alert when total cost <= 60% of market
 MIN_MARKET = 3.00              # ignore cards whose market price is under this ($)
 AUCTION_WINDOW_HOURS = 3       # auctions: only alert when ending within this window
-DIGEST_SIZE = 10               # deals per daily summary notification, best first
-MAX_CHECKS = 80                # listings to inspect per run when screening out reprints
+DIGEST_SIZE = 20               # deals per daily summary notification, best first
+MAX_CHECKS = 100               # listings to inspect per run when screening out reprints
 SEARCH_PAGES = 2              # 200 listings per page per query
 CSV_PATH = Path("dexcollection.csv")
 STATE_PATH = Path("seen.json")
@@ -312,6 +312,14 @@ def verify_item(token, item_id, card):
 
 
 # ---------------- Alerts ----------------
+def short_url(d):
+    """eBay's own links carry a long tracking query string; /itm/<number> is enough."""
+    parts = d["iid"].split("|")
+    if len(parts) >= 2 and parts[1].isdigit():
+        return f"https://www.ebay.com/itm/{parts[1]}"
+    return d["url"]
+
+
 def send_digest(deals, dry):
     """One notification listing the deals. Returns the deals that were included
     (empty list = nothing sent / send failed)."""
@@ -326,8 +334,8 @@ def send_digest(deals, dry):
         extras += d["notes"]
         if extras:
             line += " (" + "; ".join(extras) + ")"
-        entry = line + "\n" + d["url"] + f"\ngot.txt line: {c['set']} {c['number']}"
-        if size + len(entry.encode("utf-8")) > 3600:
+        entry = line + "\n" + short_url(d) + f"\ngot.txt line: {c['set']} {c['number']}"
+        if size + len(entry.encode("utf-8")) > 3900:
             break
         parts.append(entry)
         size += len(entry.encode("utf-8")) + 2
@@ -345,7 +353,7 @@ def send_digest(deals, dry):
         r = requests.post(f"https://ntfy.sh/{os.environ['NTFY_TOPIC'].strip()}", timeout=30,
                           data=body.encode("utf-8"),
                           headers={"Title": title.encode("ascii", "ignore").decode(),
-                                   "Click": top["url"], "Tags": "money_with_wings"})
+                                   "Click": short_url(top), "Tags": "money_with_wings"})
     except requests.RequestException as e:
         print(f"ntfy push failed: {e}")
         return []
