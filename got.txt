@@ -13,3 +13,11 @@ fossil 25/62
 fossil 7/62
 Team Rocket 65/82
 gym challenge 4/132
+gym challenge 16/132
+gym challenge 25/132
+fossil 11/62
+gym heroes 20/132
+gym challenge 58/132
+team rocket 44/82
+gym challenge 6/132
+team rocket 19/82
