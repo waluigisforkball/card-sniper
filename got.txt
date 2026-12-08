@@ -25,3 +25,4 @@ gym heroes 5/132
 gym heroes 21/132
 gym heroes 11/132
 gym challenge 106/132
+gym challenge 28/132
