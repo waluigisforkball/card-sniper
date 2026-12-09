@@ -26,3 +26,4 @@ gym heroes 21/132
 gym heroes 11/132
 gym challenge 106/132
 gym challenge 28/132
+team rocket 22/82
