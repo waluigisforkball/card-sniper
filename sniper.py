@@ -36,6 +36,9 @@ SETS = {  # name -> (pokemontcg.io id, printed total)
     "Gym Heroes": ("gym1", 132),
     "Gym Challenge": ("gym2", 132),
 }
+PROMO_SET = "Wizards Promos"   # Wizards Black Star Promos (pokemontcg.io id basep)
+PROMO_ID = "basep"
+WANT_PROMOS = {"1", "3", "5", "9", "10", "11", "12", "13", "25", "26", "28"}
 TOTAL_TO_SETS = {}
 for _name, (_id, _tot) in SETS.items():
     TOTAL_TO_SETS.setdefault(_tot, []).append(_name)
@@ -45,6 +48,10 @@ QUERIES = [
     "pokemon fossil", "pokemon team rocket", "pokemon gym heroes", "pokemon gym challenge",
     "pokemon wotc 1999 /62", "pokemon wotc 2000 /82", "pokemon wotc 2000 /132",
     "pokemon 1st edition /132", "pokemon 1st edition /62", "pokemon 1st edition /82",
+    "pokemon black star promo wotc", "pokemon wizards black star promo",
+    "pokemon black star promo dragonite", "pokemon black star promo venusaur",
+    "pokemon black star promo eevee", "pokemon black star promo meowth",
+    "pokemon black star promo mew mewtwo", "pokemon black star promo pikachu",
 ]
 CATEGORY_ID = "183454"  # CCG Individual Cards
 
@@ -71,7 +78,7 @@ def read_csv_text(path):
 
 def owned_numbers(csv_path):
     """{set: {number}} where any edition has Quantity > 0."""
-    owned = {s: set() for s in SETS}
+    owned = {s: set() for s in [*SETS, PROMO_SET]}
     for r in csv.DictReader(io.StringIO(read_csv_text(csv_path)), delimiter=";"):
         s = r["Set"].strip()
         if s in owned and int(r["Quantity"] or 0) > 0:
@@ -114,9 +121,10 @@ def load_index(csv_path):
     "Brock's Rhydon 2/132" is a card you already have. Cached in wantlist.json:
     refreshed daily or when the CSV changes; a stale cache is used if the site is down."""
     import hashlib
-    csv_hash = hashlib.sha1(Path(csv_path).read_bytes()).hexdigest()
+    csv_hash = hashlib.sha1(Path(csv_path).read_bytes()
+                            + ",".join(sorted(WANT_PROMOS)).encode()).hexdigest()
     cache = json.loads(WANT_PATH.read_text()) if WANT_PATH.exists() else None
-    if cache and (cache.get("v") != 2 or cache.get("csv") != csv_hash):
+    if cache and (cache.get("v") != 3 or cache.get("csv") != csv_hash):
         cache = None
     if cache:
         age = datetime.now(timezone.utc) - datetime.fromisoformat(cache["at"])
@@ -131,12 +139,17 @@ def load_index(csv_path):
                 index.setdefault(f"{c['number']}/{total}", []).append(
                     {"set": set_name, "name": c["name"], "number": c["number"],
                      "market": best_market(c), "owned": c["number"] in owned[set_name]})
+        for c in fetch_set(PROMO_ID, headers):
+            index.setdefault(f"{c['number']}/promo", []).append(
+                {"set": PROMO_SET, "name": c["name"], "number": c["number"],
+                 "market": best_market(c),
+                 "owned": c["number"] not in WANT_PROMOS or c["number"] in owned[PROMO_SET]})
     except requests.RequestException:
         if cache:
             print("Card-data site down; using stale cached card list")
             return cache["index"]
         raise
-    WANT_PATH.write_text(json.dumps({"v": 2, "csv": csv_hash,
+    WANT_PATH.write_text(json.dumps({"v": 3, "csv": csv_hash,
                                      "at": datetime.now(timezone.utc).isoformat(),
                                      "index": index}))
     return index
@@ -146,6 +159,7 @@ def read_got():
     """got.txt has two kinds of lines (// starts a comment):
       'Gym Heroes 12'       you picked this card up since the CSV export
       'need Team Rocket 5'  the CSV wrongly says you own it; keep searching for it
+    Promos work the same way: 'Wizards Promos 9' (got) or 'need Wizards Promos 2'.
     Returns (got, need)."""
     got, need = set(), set()
     if not GOT_PATH.exists():
@@ -156,6 +170,8 @@ def read_got():
             continue
         is_need = bool(re.match(r"(need|missing|not owned)\b", line, re.I))
         sets = [n for n, rx in SET_WORDS.items() if re.search(rx, norm(line))]
+        if not sets and re.search(r"\bpromos?\b|black star", line, re.I):
+            sets = [PROMO_SET]
         m = re.search(r"\d+", line)
         if len(sets) == 1 and m:
             (need if is_need else got).add((sets[0], str(int(m.group()))))
@@ -233,6 +249,66 @@ def match_title(title, index):
     return {"card": card, "notes": notes}
 
 
+PROMO_WORDS = re.compile(r"\bblack star\b|\bpromos?\b", re.I)
+MODERN_PROMO = re.compile(
+    r"\b(swsh\d*|svp\d*|hgss\d*|sm\d{1,3}|xy\d{1,3}|bw\d{1,3}|dp\d{1,3}|sv\d{1,3}|sword|shield|"
+    r"sun moon|scarlet|violet|black white|diamond|pearl|heartgold|soulsilver|mcdonalds?|"
+    r"pop series|southern islands|nintendo black star|nintendo promo|world championships?|"
+    r"vmax|vstar|gx|v|tag team|mega|ex|lv x|prime|detective|151|champions path|crown zenith|"
+    r"pokemon center|etb|build battle)\b", re.I)
+FOREIGN = re.compile(r"\b(japanese|jpn|jp|korean|chinese|german|french|italian|spanish|portuguese)\b", re.I)
+PROMO_ERA = re.compile(
+    r"\b(wotc|wizards|wizards of the coast|1999|2000|2001|2002|2003|pokemon league|strikes back|"
+    r"first movie|1st movie|nintendo power|players guide|game boy)\b", re.I)
+PROMO_NUM_RES = [r"#\s*(\d{1,2})\b", r"(?<!\d)(\d{1,2})\s*/\s*5[34](?!\d)",
+                 r"\bno\.?\s*(\d{1,2})\b", r"\bpromo\s*#?\s*(\d{1,2})\b"]
+
+
+def _name_in(name, t):
+    return all(re.search(r"\b" + re.escape(w) + r"\b", t) for w in norm(name).split())
+
+
+def match_promo(title, index):
+    """Wizards Black Star Promos, strict: needs 'promo'/'black star', no modern-set or
+    foreign wording, a card name that fits exactly one promo (or a number that agrees
+    with the name). Titles with no Wizards-era wording come back need_era=True and must
+    pass the eBay Year Manufactured check (1999-2003) in verify_item."""
+    if not PROMO_WORDS.search(title) or SKIP_WORDS.search(title) or MODERN_PROMO.search(title) \
+            or FOREIGN.search(title) or NUM_RE.search(title):
+        return None
+    t, low = norm(title), title.lower()
+    if any(re.search(rx, t) for rx in SET_WORDS.values()):
+        return None
+    for _, den in re.findall(r"(\d{1,3})\s*/\s*(\d{1,3})", low):
+        if den not in ("53", "54"):
+            return None          # fraction of some other set
+    nums = set()
+    for rx in PROMO_NUM_RES:
+        nums.update(n.lstrip("0") or "0" for n in re.findall(rx, low))
+    if len(nums) > 1:
+        return None
+    promos = [c for k, v in index.items() if k.endswith("/promo") for c in v]
+    named = [c for c in promos if _name_in(c["name"], t)]
+    if not named:
+        return None
+    best = max(len(norm(c["name"]).split()) for c in named)
+    named = [c for c in named if len(norm(c["name"]).split()) == best]
+    notes = []
+    if nums:
+        card = next((c for c in named if c["number"] in nums), None)
+        if not card:
+            return None          # number and name disagree
+    else:
+        if len(named) != 1:
+            return None          # e.g. plain "Pikachu": too many promos share the name
+        card = named[0]
+        notes.append("no promo number in title; matched by card name")
+    if card["owned"]:
+        return None
+    return {"card": card, "notes": notes, "promo": True,
+            "need_era": not PROMO_ERA.search(title)}
+
+
 # ---------------- eBay ----------------
 def ebay_token():
     cid = os.environ.get("EBAY_CLIENT_ID", "").strip()
@@ -289,7 +365,7 @@ def listing_cost(item, is_auction):
     return base, ship
 
 
-def verify_item(token, item_id, card):
+def verify_item(token, item_id, card, promo=False, need_era=False):
     """Read the listing's item specifics. Returns (keep, notes, year).
     Drops reprints (Year Manufactured after 2001, or an anniversary/celebrations Set) and
     flags a Card Number field that disagrees with the title. Sellers who leave these
@@ -299,17 +375,20 @@ def verify_item(token, item_id, card):
                          headers={"Authorization": f"Bearer {token}",
                                   "X-EBAY-C-MARKETPLACE-ID": "EBAY_US"})
         if r.status_code != 200:
-            return True, [], ""
+            return (not need_era), ([] if not need_era else ["couldn't read item specifics to confirm era"]), ""
         aspects = {a.get("name", "").lower(): str(a.get("value", ""))
                    for a in r.json().get("localizedAspects", [])}
     except requests.RequestException:
-        return True, [], ""
+        return (not need_era), ([] if not need_era else ["couldn't read item specifics to confirm era"]), ""
     year = aspects.get("year manufactured", "")
     m = re.search(r"(?:19|20)\d\d", year)
-    if m and int(m.group()) > 2001:
+    if promo and need_era and not (m and 1999 <= int(m.group()) <= 2003):
+        return False, [f"promo era unproven: Year Manufactured {year or 'blank'}"], year
+    if m and int(m.group()) > (2003 if promo else 2001):
         return False, [f"reprint: Year Manufactured {year}"], year
     setname = aspects.get("set", "").lower()
-    if re.search(r"anniversary|celebrations|reprint|classic|legendary", setname):
+    if re.search(r"anniversary|celebrations|reprint|classic|legendary", setname) or \
+            (promo and MODERN_PROMO.search(setname)):
         return False, [f"reprint: Set says {aspects['set']}"], year
     notes = []
     num = aspects.get("card number", "")
@@ -410,7 +489,7 @@ def run(dry):
     for iid, (it, is_auction) in items.items():
         if iid in seen:
             continue
-        m = match_title(it.get("title", ""), want)
+        m = match_title(it.get("title", ""), want) or match_promo(it.get("title", ""), want)
         if not m or not m["card"]["market"] or m["card"]["market"] < MIN_MARKET:
             continue
         matched += 1
@@ -424,7 +503,8 @@ def run(dry):
         deals.append({"iid": iid, "card": m["card"], "title": it["title"], "total": total,
                       "pct": (1 - total / market) * 100, "auction": is_auction,
                       "ends": it.get("itemEndDate", ""), "notes": list(m["notes"]),
-                      "url": it.get("itemWebUrl", ""), "condition": it.get("condition", "")})
+                      "url": it.get("itemWebUrl", ""), "condition": it.get("condition", ""),
+                      "promo": bool(m.get("promo")), "need_era": bool(m.get("need_era"))})
     deals.sort(key=lambda d: d["pct"], reverse=True)
     print(f"Matched {matched} listings to your want list; {len(deals)} cleared the discount bar")
     for d in deals[:60]:   # full detail in the log so you can sanity-check
@@ -436,7 +516,7 @@ def run(dry):
         if len(keep) >= DIGEST_SIZE or checks >= MAX_CHECKS:
             break
         checks += 1
-        ok, notes, year = verify_item(token, d["iid"], d["card"])
+        ok, notes, year = verify_item(token, d["iid"], d["card"], d["promo"], d["need_era"])
         if not ok:
             print(f"  skipped: {d['title'][:60]} | {notes[0]}")
             seen[d["iid"]] = now.isoformat()
@@ -504,6 +584,41 @@ def selftest():
         good = got == expect
         ok &= good
         print(f"{'.' if good else 'X'} {t!r} -> {got}" + (f" {m['notes']}" if m and m["notes"] else ""))
+    pn = [("1","Pikachu",False),("3","Mewtwo",False),("4","Pikachu",True),("5","Dragonite",False),
+          ("8","Mew",True),("9","Mew",False),("10","Meowth",False),("11","Eevee",False),
+          ("12","Mewtwo",False),("13","Venusaur",False),("14","Mewtwo",True),("18","Team Rocket's Meowth",True),
+          ("25","Flying Pikachu",False),("26","Pikachu",False),("27","Pikachu",True),("28","Surfing Pikachu",False)]
+    pidx = {f"{n}/promo": [card(PROMO_SET, nm, n, 20, ow)] for n, nm, ow in pn}
+    pcases = [  # (title, expected (name, need_era) or None)
+        ("Pokemon Dragonite Black Star Promo WOTC Holo", ("Dragonite", False)),
+        ("Dragonite Black Star Promo Holo Rare", ("Dragonite", True)),
+        ("Dragonite 5 Black Star Promo", ("Dragonite", True)),
+        ("Pikachu SWSH Black Star Promo", None),
+        ("Pikachu V Black Star Promo SWSH061", None),
+        ("Pikachu Black Star Promo WOTC", None),                      # which Pikachu?
+        ("Pikachu #26 Black Star Promo Wizards", ("Pikachu", False)),
+        ("Pikachu #27 Black Star Promo Wizards", None),               # you own 27
+        ("Mew #9 Black Star Promo 2000", ("Mew", False)),
+        ("Mew Black Star Promo Wizards", None),                        # 8 owned, 9 not: ambiguous
+        ("Mewtwo #14 Black Star Promo Wizards", None),                 # owned
+        ("Mewtwo Black Star Promo Wizards 3", None),                    # bare 3 is not a number marker
+        ("Team Rocket's Meowth #18 Black Star Promo WOTC", None),
+        ("Meowth Black Star Promo WOTC 2000", ("Meowth", False)),
+        ("Flying Pikachu Black Star Promo Wizards", ("Flying Pikachu", False)),
+        ("Pikachu Surfing Black Star Promo #28 WOTC", ("Surfing Pikachu", False)),
+        ("Surfing Pikachu #26 Black Star Promo WOTC", None),           # number disagrees
+        ("PSA 9 Dragonite Black Star Promo", None),
+        ("Dragonite holo rare wotc", None),                            # no 'promo'
+        ("Eevee Black Star Promo Japanese", None),
+        ("Venusaur #3 Black Star Promo WOTC", None),                   # #3 is Mewtwo
+        ("Eevee Black Star Promo 58/102 WOTC", None),
+    ]
+    for t, expect in pcases:
+        m = match_promo(t, pidx)
+        got = (m["card"]["name"], m["need_era"]) if m else None
+        good = got == expect
+        ok &= good
+        print(f"{'.' if good else 'X'} {t!r} -> {got}")
     sys.exit(0 if ok else 1)
 
 
