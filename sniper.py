@@ -143,37 +143,45 @@ def load_index(csv_path):
 
 
 def read_got():
-    """Cards you've picked up since the CSV export, from got.txt (one per line,
-    like 'Gym Heroes 12'). Lines starting with // are comments."""
-    got = set()
+    """got.txt has two kinds of lines (// starts a comment):
+      'Gym Heroes 12'       you picked this card up since the CSV export
+      'need Team Rocket 5'  the CSV wrongly says you own it; keep searching for it
+    Returns (got, need)."""
+    got, need = set(), set()
     if not GOT_PATH.exists():
-        return got
+        return got, need
     for line in GOT_PATH.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if not line or line.startswith("//"):
             continue
+        is_need = bool(re.match(r"(need|missing|not owned)\b", line, re.I))
         sets = [n for n, rx in SET_WORDS.items() if re.search(rx, norm(line))]
         m = re.search(r"\d+", line)
         if len(sets) == 1 and m:
-            got.add((sets[0], str(int(m.group()))))
+            (need if is_need else got).add((sets[0], str(int(m.group()))))
         else:
             print(f"got.txt: couldn't read this line, ignoring it: {line!r}")
-    return got
+    return got, need
 
 
 def build_want_list(csv_path):
     """Card index with your CSV plus got.txt applied (got.txt is applied after the
     cache, so editing it never needs a refetch)."""
     index = load_index(csv_path)
-    got = read_got()
-    marked = 0
+    got, need = read_got()
+    marked = reopened = 0
     for cards in index.values():
         for c in cards:
-            if (c["set"], c["number"]) in got and not c["owned"]:
+            key = (c["set"], c["number"])
+            if key in need:
+                if c["owned"]:
+                    reopened += 1
+                c["owned"] = False
+            elif key in got and not c["owned"]:
                 c["owned"] = True
                 marked += 1
-    if got:
-        print(f"got.txt: {marked} cards marked off")
+    if got or need:
+        print(f"got.txt: {marked} cards marked off, {reopened} put back on the want list")
     return index
 
 
