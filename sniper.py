@@ -124,6 +124,7 @@ def load_index(csv_path):
     csv_hash = hashlib.sha1(Path(csv_path).read_bytes()
                             + ",".join(sorted(WANT_PROMOS)).encode()).hexdigest()
     cache = json.loads(WANT_PATH.read_text()) if WANT_PATH.exists() else None
+    fallback = cache.get("index") if cache else None   # any older cache beats crashing
     if cache and (cache.get("v") != 3 or cache.get("csv") != csv_hash):
         cache = None
     if cache:
@@ -145,9 +146,10 @@ def load_index(csv_path):
                  "market": best_market(c),
                  "owned": c["number"] not in WANT_PROMOS or c["number"] in owned[PROMO_SET]})
     except requests.RequestException:
-        if cache:
-            print("Card-data site down; using stale cached card list")
-            return cache["index"]
+        if fallback:
+            print("Card-data site down; using stale cached card list"
+                  + ("" if cache else " (older format: promos skipped until the site is back)"))
+            return fallback
         raise
     WANT_PATH.write_text(json.dumps({"v": 3, "csv": csv_hash,
                                      "at": datetime.now(timezone.utc).isoformat(),
