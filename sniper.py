@@ -37,6 +37,7 @@ SETS = {  # name -> (pokemontcg.io id, printed total)
     "Gym Heroes": ("gym1", 132),
     "Gym Challenge": ("gym2", 132),
 }
+ENABLE_PROMOS = False          # True = also hunt the Wizards Black Star Promos below
 PROMO_SET = "Wizards Promos"   # Wizards Black Star Promos (pokemontcg.io id basep)
 PROMO_ID = "basep"
 WANT_PROMOS = {"1", "3", "5", "9", "10", "11", "12", "13", "25", "26", "28"}
@@ -49,11 +50,12 @@ QUERIES = [
     "pokemon fossil", "pokemon team rocket", "pokemon gym heroes", "pokemon gym challenge",
     "pokemon wotc 1999 /62", "pokemon wotc 2000 /82", "pokemon wotc 2000 /132",
     "pokemon 1st edition /132", "pokemon 1st edition /62", "pokemon 1st edition /82",
+] + ([
     "pokemon black star promo wotc", "pokemon wizards black star promo",
     "pokemon black star promo dragonite", "pokemon black star promo venusaur",
     "pokemon black star promo eevee", "pokemon black star promo meowth",
     "pokemon black star promo mew mewtwo", "pokemon black star promo pikachu",
-]
+] if ENABLE_PROMOS else [])
 CATEGORY_ID = "183454"  # CCG Individual Cards
 
 SKIP_WORDS = re.compile(
@@ -123,7 +125,7 @@ def load_index(csv_path):
     refreshed daily or when the CSV changes; a stale cache is used if the site is down."""
     import hashlib
     csv_hash = hashlib.sha1(Path(csv_path).read_bytes()
-                            + ",".join(sorted(WANT_PROMOS)).encode()).hexdigest()
+                            + (",".join(sorted(WANT_PROMOS)) + str(ENABLE_PROMOS)).encode()).hexdigest()
     cache = json.loads(WANT_PATH.read_text()) if WANT_PATH.exists() else None
     fallback = cache.get("index") if cache else None   # any older cache beats crashing
     if cache and (cache.get("v") != 3 or cache.get("csv") != csv_hash):
@@ -141,7 +143,7 @@ def load_index(csv_path):
                 index.setdefault(f"{c['number']}/{total}", []).append(
                     {"set": set_name, "name": c["name"], "number": c["number"],
                      "market": best_market(c), "owned": c["number"] in owned[set_name]})
-        for c in fetch_set(PROMO_ID, headers):
+        for c in (fetch_set(PROMO_ID, headers) if ENABLE_PROMOS else []):
             index.setdefault(f"{c['number']}/promo", []).append(
                 {"set": PROMO_SET, "name": c["name"], "number": c["number"],
                  "market": best_market(c),
@@ -505,7 +507,7 @@ def run(dry):
     for iid, (it, is_auction) in items.items():
         if iid in seen:
             continue
-        m = match_title(it.get("title", ""), want) or match_promo(it.get("title", ""), want)
+        m = match_title(it.get("title", ""), want) or (match_promo(it.get("title", ""), want) if ENABLE_PROMOS else None)
         if not m or not m["card"]["market"] or m["card"]["market"] < MIN_MARKET:
             continue
         matched += 1
