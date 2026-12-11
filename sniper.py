@@ -29,6 +29,7 @@ CSV_PATH = Path("dexcollection.csv")
 STATE_PATH = Path("seen.json")
 WANT_PATH = Path("wantlist.json")
 GOT_PATH = Path("got.txt")
+SHIP_FROM = ("US", "CA")       # only listings located in these countries
 
 SETS = {  # name -> (pokemontcg.io id, printed total)
     "Fossil": ("base3", 62),
@@ -335,17 +336,30 @@ def ebay_token():
 
 
 def ebay_search(token, q, options, sort, page):
-    r = requests.get(f"{EBAY_API}/buy/browse/v1/item_summary/search", timeout=30,
-                     headers={"Authorization": f"Bearer {token}",
-                              "X-EBAY-C-MARKETPLACE-ID": "EBAY_US"},
-                     params={"q": q, "category_ids": CATEGORY_ID, "limit": 200,
-                             "offset": page * 200, "sort": sort,
-                             "filter": f"buyingOptions:{{{options}}},deliveryCountry:US"})
+    flt = f"buyingOptions:{{{options}}},deliveryCountry:US"
+    r = _ebay_get(token, q, flt + ",itemLocationCountry:{" + "|".join(SHIP_FROM) + "}", sort, page)
+    if r.status_code == 400:     # filter syntax rejected: fall back; the client-side check still applies
+        r = _ebay_get(token, q, flt, sort, page)
     if r.status_code == 429:
         print("eBay rate limit hit, stopping early")
         return []
     r.raise_for_status()
-    return r.json().get("itemSummaries", [])
+    return [it for it in r.json().get("itemSummaries", []) if located_ok(it)]
+
+
+def located_ok(it):
+    """Item location country must be US/CA. Unknown location is kept (rare)."""
+    c = (it.get("itemLocation") or {}).get("country")
+    return not c or c.upper() in SHIP_FROM
+
+
+def _ebay_get(token, q, flt, sort, page):
+    return requests.get(f"{EBAY_API}/buy/browse/v1/item_summary/search", timeout=30,
+                     headers={"Authorization": f"Bearer {token}",
+                              "X-EBAY-C-MARKETPLACE-ID": "EBAY_US"},
+                     params={"q": q, "category_ids": CATEGORY_ID, "limit": 200,
+                             "offset": page * 200, "sort": sort,
+                             "filter": flt})
 
 
 def money(x):
