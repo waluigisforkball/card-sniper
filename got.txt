@@ -32,5 +32,8 @@ gym challenge 21/132
 gym challenge 121/132
 gym heroes 33/13
 gym challenge 110/132
+gym challenge 99/132
+gym challenge 37/132
+team rocket 31/82
 // Corrections: the CSV says I own it but I don't. Start the line with 'need':
 need Team Rocket 5
