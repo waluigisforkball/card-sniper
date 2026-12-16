@@ -1,4 +1,4 @@
-// Cards I've picked up since my last collection export.
+	// Cards I've picked up since my last collection export.
 // One per line: set name + card number. Examples (delete the // to use them):
 // Gym Heroes 12
 // Fossil 5
@@ -44,5 +44,6 @@ fossil 19/62
 gym challenge 41/132
 gym heroes 16/132
 gym heroes 26/132
+gym challenge 18/132
 // Corrections: the CSV says I own it but I don't. Start the line with 'need':
 need Team Rocket 5
