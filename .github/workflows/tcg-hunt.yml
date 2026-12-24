@@ -12,14 +12,20 @@ concurrency: tcg-hunt
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
-      - run: python tcg_hunt.py
+      - name: "Build hunt list (retries, since the card-data site is flaky)"
+        run: |
+          for i in 1 2 3; do
+            python tcg_hunt.py && exit 0
+            echo "attempt $i failed; waiting 10 minutes"; sleep 600
+          done
+          exit 1
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           POKEMONTCG_API_KEY: ${{ secrets.POKEMONTCG_API_KEY }}
@@ -27,5 +33,5 @@ jobs:
         run: |
           git config user.name "card-sniper"
           git config user.email "card-sniper@users.noreply.github.com"
-          git add tcg-hunt.md || true
+          git add tcg-hunt.md tcg-cache.json || true
           git diff --cached --quiet || (git commit -m "update TCG hunt list" && git pull --rebase -X theirs origin main && git push)

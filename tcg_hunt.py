@@ -11,7 +11,7 @@ Usage:
   python tcg_hunt.py --dry-run    real card data, prints the report, writes/sends nothing
   python tcg_hunt.py              real run (GitHub Actions does this weekly)
 """
-import argparse, os, sys
+import argparse, json, os, sys
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote_plus
@@ -21,6 +21,7 @@ import requests
 import sniper
 
 REPORT_PATH = Path("tcg-hunt.md")
+CACHE_PATH = Path("tcg-cache.json")        # last good card data; used when pokemontcg.io is down
 TARGET = 1 - sniper.DISCOUNT_THRESHOLD      # same 40%-off bar as the eBay sniper
 TOP_N = 10                                  # cards in the phone notification
 SELECT = "name,number,rarity,tcgplayer"
@@ -53,17 +54,30 @@ def owned_map():
     return owned
 
 
-def fetch_missing(owned):
+def fetch_cards():
+    """Every holo/rare in the four sets (owned or not). Falls back to the last saved copy
+    if pokemontcg.io is down, since it throws random 500s."""
     headers = ({"X-Api-Key": os.environ["POKEMONTCG_API_KEY"]}
                if os.environ.get("POKEMONTCG_API_KEY") else {})
-    rows = []
-    for set_name, (set_id, _total) in sniper.SETS.items():
-        for c in sniper.fetch_set(set_id, headers, select=SELECT):
-            if c["number"] in owned.get(set_name, set()) or not is_rare(c.get("rarity")):
-                continue
-            rows.append({"set": set_name, "number": c["number"], "name": c["name"],
-                         "rarity": c.get("rarity", ""), "market": sniper.best_market(c),
-                         "url": card_link(c, set_name)})
+    cards = []
+    try:
+        for set_name, (set_id, _total) in sniper.SETS.items():
+            for c in sniper.fetch_set(set_id, headers, select=SELECT):
+                if is_rare(c.get("rarity")):
+                    cards.append({"set": set_name, "number": c["number"], "name": c["name"],
+                                  "rarity": c.get("rarity", ""), "market": sniper.best_market(c),
+                                  "url": card_link(c, set_name)})
+    except requests.RequestException:
+        if CACHE_PATH.exists():
+            print("Card-data site down; using the saved copy from the last good run")
+            return json.loads(CACHE_PATH.read_text())["cards"]
+        raise
+    CACHE_PATH.write_text(json.dumps({"at": datetime.now(timezone.utc).isoformat(), "cards": cards}))
+    return cards
+
+
+def fetch_missing(owned):
+    rows = [c for c in fetch_cards() if c["number"] not in owned.get(c["set"], set())]
     # richest first; unpriced cards last
     rows.sort(key=lambda r: (r["market"] is None, -(r["market"] or 0)))
     return rows
@@ -161,6 +175,20 @@ def selftest():
     ok &= len(b2.encode()) <= 3900 and t2.startswith("TCG hunt: top ")
     ok &= card_link({"name": "Gengar"}, "Fossil").endswith("q=Gengar+Fossil")
     ok &= card_link({"tcgplayer": {"url": "http://x"}, "name": "a"}, "b") == "http://x"
+    import tempfile
+    def boom(*a, **k):
+        raise requests.RequestException("down")
+    orig_fetch, orig_cache = sniper.fetch_set, CACHE_PATH
+    sniper.fetch_set = boom
+    globals()["CACHE_PATH"] = Path(tempfile.mkdtemp()) / "c.json"
+    try:
+        fetch_cards()
+        ok = False                                  # no cache: must raise
+    except requests.RequestException:
+        pass
+    CACHE_PATH.write_text(json.dumps({"at": "x", "cards": cards}))
+    ok &= fetch_cards() == cards                    # cache: used
+    sniper.fetch_set, globals()["CACHE_PATH"] = orig_fetch, orig_cache
     print("selftest", "OK" if ok else "FAILED")
     sys.exit(0 if ok else 1)
 
