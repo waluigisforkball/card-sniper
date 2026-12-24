@@ -99,7 +99,7 @@ def best_market(card):
     return min(vals) if vals else None
 
 
-def fetch_set(set_id, headers, tries=5):
+def fetch_set(set_id, headers, tries=5, select="name,number,tcgplayer"):
     """pokemontcg.io throws random 500s/timeouts, so retry with backoff."""
     import time
     last = None
@@ -107,7 +107,7 @@ def fetch_set(set_id, headers, tries=5):
         try:
             r = requests.get("https://api.pokemontcg.io/v2/cards", headers=headers, timeout=90,
                              params={"q": f"set.id:{set_id}", "pageSize": 250,
-                                     "select": "name,number,tcgplayer"})
+                                     "select": select})
             r.raise_for_status()
             return r.json()["data"]
         except requests.RequestException as e:
