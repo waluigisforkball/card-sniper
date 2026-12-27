@@ -1,6 +1,6 @@
 # TCGplayer hunt list
 
-Updated 2026-12-24. 61 missing holos/rares, biggest market price first. Target = 60% of market (the same 40%-off bar as the eBay sniper).
+Updated 2026-12-27. 60 missing holos/rares, biggest market price first. Target = 60% of market (the same 40%-off bar as the eBay sniper).
 
 On the TCGplayer page: Condition = Damaged + Heavily Played + Moderately Played, sort by price. Look for storefront sellers (little stall icon) with 5000+ sales and 99%+ feedback, then call the shop and ask for photos.
 
@@ -32,7 +32,7 @@ On the TCGplayer page: Condition = Damaged + Heavily Played + Moderately Played,
 | #71 Here Comes Team Rocket! | $9.40 | $5.64 | [TCGplayer](https://prices.pokemontcg.io/tcgplayer/base5-71) |
 | #28 Dark Magneton | $8.07 | $4.84 | [TCGplayer](https://prices.pokemontcg.io/tcgplayer/base5-28) |
 
-## Gym Heroes (21)
+## Gym Heroes (20)
 
 | Card | Market | Target | |
 |---|---:|---:|---|
@@ -56,7 +56,6 @@ On the TCGplayer page: Condition = Damaged + Heavily Played + Moderately Played,
 | #99 Charity | $8.72 | $5.23 | [TCGplayer](https://prices.pokemontcg.io/tcgplayer/gym1-99) |
 | #34 Sabrina's Venomoth | $8.13 | $4.88 | [TCGplayer](https://prices.pokemontcg.io/tcgplayer/gym1-34) |
 | #103 No Removal Gym | $8.13 | $4.88 | [TCGplayer](https://prices.pokemontcg.io/tcgplayer/gym1-103) |
-| #30 Misty's Goldeen | $6.88 | $4.13 | [TCGplayer](https://prices.pokemontcg.io/tcgplayer/gym1-30) |
 
 ## Gym Challenge (22)
 
